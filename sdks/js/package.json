@@ -34,10 +34,10 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "jose": "^6.2.18"
+    "jose": "^6.2.19"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
     "tsup": "^9.0.0",
     "typescript": "^5.5.0",
