@@ -47,7 +47,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "jose": "^6.2.19"
+    "jose": "^6.3.1"
   },
   "peerDependencies": {
     "next": "^14.2.25 || ^15.5.18 || ^16.2.11",
@@ -59,7 +59,7 @@
     "tsup": "^9.0.0",
     "typescript": "^5.5.0",
     "vitest": "^5.1.0",
-    "next": "^16.4.6",
+    "next": "^16.5.1",
     "react": "^19.3.0",
     "@types/react": "^19.3.3",
     "@duar-auth/js": "file:../js",
