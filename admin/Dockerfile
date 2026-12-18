@@ -29,6 +29,11 @@ ENV DUAR_ADMIN_BASE_PATH=/
 # so the service sees the same proxy chain for panel requests as for direct
 # ones. "false" (the panel is the first hop): this nginx appends the client itself.
 ENV DUAR_ADMIN_BEHIND_PROXY=false
+# DNS resolver nginx uses to re-resolve DUAR_BACKEND. Empty or blank: the first nameserver in
+# /etc/resolv.conf (Docker's embedded DNS under Compose, the cluster DNS service in
+# Kubernetes), else 127.0.0.11. nginx does not apply resolv.conf search domains, so
+# in Kubernetes DUAR_BACKEND must be a fully qualified service name.
+ENV NGINX_RESOLVER=
 
 EXPOSE 80
 
@@ -39,8 +44,11 @@ LABEL org.opencontainers.image.source="https://github.com/sidxz/identity-service
 LABEL org.opencontainers.image.description="Duar Admin Panel"
 
 # Normalise to "/prefix/" then inject as <base href> so relative asset URLs resolve under it.
+# An auto-detected IPv6 nameserver is bracketed, as nginx's resolver directive requires.
 CMD p="${DUAR_ADMIN_BASE_PATH%/}/" && p="/${p#/}" \
   && sed -i "s|<base href=\"/\"|<base href=\"$p\"|" /usr/share/nginx/html/index.html \
   && if [ "$DUAR_ADMIN_BEHIND_PROXY" = "true" ]; then f='$http_x_forwarded_for'; else f='$proxy_add_x_forwarded_for'; fi \
-  && DUAR_ADMIN_FORWARDED_FOR="$f" envsubst '$DUAR_BACKEND $DUAR_ADMIN_FORWARDED_FOR' < /etc/nginx/nginx.conf.template > /etc/nginx/conf.d/default.conf \
+  && r="$(echo $NGINX_RESOLVER)" \
+  && if [ -z "$r" ]; then r="$(awk '$1 == "nameserver" { print $2; exit }' /etc/resolv.conf 2>/dev/null)"; case "$r" in *:*) r="[$r]" ;; esac; fi \
+  && NGINX_RESOLVER="${r:-127.0.0.11}" DUAR_ADMIN_FORWARDED_FOR="$f" envsubst '$DUAR_BACKEND $NGINX_RESOLVER $DUAR_ADMIN_FORWARDED_FOR' < /etc/nginx/nginx.conf.template > /etc/nginx/conf.d/default.conf \
   && nginx -g 'daemon off;'

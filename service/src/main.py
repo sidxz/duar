@@ -27,7 +27,7 @@ from src.api.onboard_routes import validation_error_page
 from fastapi.exceptions import RequestValidationError
 from slowapi.errors import RateLimitExceeded
 
-from src.auth.providers import get_configured_providers
+from src.auth.providers import entra_token_endpoint_auth, get_configured_providers
 from src.config import settings
 from src.logging_config import configure_logging
 from src.version import __version__
@@ -76,6 +76,10 @@ async def lifespan(app: FastAPI):
     # listener trusts public to have migrated (compose orders it after public's
     # healthcheck). CORS warm is likewise pointless where no CORS middleware mounts.
     if tier in ("public", "all"):
+        # Sign-in is served here: refuse an incomplete Entra workload identity
+        # configuration before migrating. The internal listener never calls Entra's
+        # token endpoint, so it starts without the federated token.
+        entra_token_endpoint_auth()
         await _run_migrations()
         logger.info("app.db.migrated")
 

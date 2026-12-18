@@ -14,7 +14,7 @@ Duar proxies authentication from three identity providers. Provider registration
 
 **GitHub** -- OAuth2 only (not OIDC, no PKCE). User info fetched via GitHub API. If the primary email is not in the profile response, it is fetched from `GET /user/emails`. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
-**Entra ID** -- OIDC with tenant-specific discovery. Set `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, and `ENTRA_TENANT_ID`. The provider identifier is `entra_id`.
+**Entra ID** -- OIDC with tenant-specific discovery. Set `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, and `ENTRA_TENANT_ID`. The provider identifier is `entra_id`. On AKS, `ENTRA_CLIENT_AUTH_METHOD=workload_identity` replaces the client secret with Azure Workload Identity (see [Environment Variables](../deployment/environment.md#microsoft-entra-id)).
 
 Entra's claims differ from the OIDC baseline in two ways that affect sign-in:
 

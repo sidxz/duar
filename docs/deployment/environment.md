@@ -89,6 +89,26 @@ Configure at least one provider to enable user login. Leave variables empty to d
 | `ENTRA_CLIENT_ID` | `""` | No |
 | `ENTRA_CLIENT_SECRET` | `""` | No |
 | `ENTRA_TENANT_ID` | `""` | No |
+| `ENTRA_CLIENT_AUTH_METHOD` | `client_secret` | No |
+| `AZURE_FEDERATED_TOKEN_FILE` | `""` | With `workload_identity` |
+
+`ENTRA_CLIENT_AUTH_METHOD` selects how the service authenticates to Entra's token
+endpoint. `client_secret` sends `ENTRA_CLIENT_SECRET`. `workload_identity` uses
+[Azure Workload Identity](https://azure.github.io/azure-workload-identity/) instead of
+a secret: the federated token at `AZURE_FEDERATED_TOKEN_FILE` (injected by the workload
+identity webhook when the pod has the `azure.workload.identity/use: "true"` label and
+its service account is annotated with the app registration's client ID) is sent as an
+RFC 7523 `client_assertion` on every token request, so token rotation is picked up.
+The app registration needs a federated identity credential for that service account.
+With `workload_identity`, the public listener (`TIER=public` or `all`) refuses to start
+if `ENTRA_CLIENT_ID`, `ENTRA_TENANT_ID` or the token file is missing, or if
+`ENTRA_CLIENT_SECRET` is also set. The internal listener never calls Entra's token
+endpoint, so it starts without the token and can share the same settings. With
+`client_secret` (also what a blank value means), a startup warning
+(`app.config.entra_auth`) on the public listener reports a federated token file without a
+client secret, the usual sign of a workload identity deployment that did not select it.
+Workload identity needs a Kubernetes pod identity: `docker-compose.prod.yml` does not pass
+these two variables to the service.
 
 `ENTRA_TENANT_ID` pins the accepted issuer to a single tenant — Duar does not
 accept multi-tenant (`organizations` / `common`) issuers. `ENTRA_CLIENT_ID` is the
@@ -174,7 +194,9 @@ These are used by `docker-compose.prod.yml` and `.env.prod`. They are not read b
 | `DUAR_BACKEND` | `duar:9003` | No |
 | `DUAR_ADMIN_BASE_PATH` | `/` | No |
 | `DUAR_ADMIN_BEHIND_PROXY` | `false` | No |
+| `NGINX_RESOLVER` | *(auto)* | No |
 
-- `DUAR_BACKEND` -- host:port the admin's nginx proxies `/api/*` to (the service's public listener).
+- `DUAR_BACKEND` -- host:port the admin's nginx proxies `/api/*` to (the service's public listener). nginx resolves it at request time without resolv.conf search domains, so in Kubernetes use the fully qualified service name (e.g. `duar.<namespace>.svc.cluster.local:9003`).
 - `DUAR_ADMIN_BASE_PATH` -- path prefix the admin is served under (e.g. `/duar-admin`), applied at container start. See [Path-Prefix Deployment](subpath.md).
 - `DUAR_ADMIN_BEHIND_PROXY` -- set `true` when a reverse proxy in front of the admin container already appends the client address to `X-Forwarded-For` (the usual case: one ingress in front of both the admin panel and the service). The panel then passes the header on as received, so the service sees the same proxy chain for panel requests as for direct ones and `TRUSTED_PROXY_COUNT` resolves the browser's address on both paths. Leave `false` when browsers reach the admin container directly; its nginx then appends the client address itself. `docker-compose.prod.yml` sets `true`.
+- `NGINX_RESOLVER` -- DNS server nginx uses to resolve `DUAR_BACKEND`. By default (unset or blank) the first `nameserver` in the container's `/etc/resolv.conf` (Docker's embedded DNS under Compose, the cluster DNS service in Kubernetes), falling back to `127.0.0.11`. Set it to override, using nginx `resolver` syntax (e.g. `10.0.0.10 ipv6=off`). `docker-compose.prod.yml` does not pass it through: under Compose the default is already right.
