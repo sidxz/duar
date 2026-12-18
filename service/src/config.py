@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     entra_client_id: str = ""
     entra_client_secret: str = ""
     entra_tenant_id: str = ""
+    # How the service authenticates to Entra's token endpoint: "client_secret"
+    # (ENTRA_CLIENT_SECRET) or "workload_identity" (Azure Workload Identity: the
+    # federated token at AZURE_FEDERATED_TOKEN_FILE replaces the secret).
+    entra_client_auth_method: str = "client_secret"
+    # Set by the Azure Workload Identity webhook; read only by "workload_identity".
+    azure_federated_token_file: str = ""
     # Dex (self-hosted OIDC) — config-gated; consumed by the Layer-2 isolation prover.
     dex_client_id: str = ""
     dex_client_secret: str = ""
@@ -110,6 +116,16 @@ class Settings(BaseSettings):
     def _strip_trailing_slash(cls, v: str) -> str:
         # Every URL built from these is f"{base}/path" — a trailing slash would double it.
         return v.rstrip("/")
+
+    @field_validator("entra_client_auth_method")
+    @classmethod
+    def _validate_entra_client_auth_method(cls, v: str) -> str:
+        method = v.strip().lower()
+        if method not in ("client_secret", "workload_identity"):
+            raise ValueError(
+                "ENTRA_CLIENT_AUTH_METHOD must be 'client_secret' or 'workload_identity'"
+            )
+        return method
 
     @field_validator("rate_limit_default", "rate_limit_aggregate")
     @classmethod

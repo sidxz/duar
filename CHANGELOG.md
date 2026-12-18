@@ -12,6 +12,9 @@ For versions prior to `0.11.0`, see the git tag history (`git log --oneline -- s
 
 <!-- Add next-version entries here -->
 
+### Added
+- Entra ID: `ENTRA_CLIENT_AUTH_METHOD=workload_identity` authenticates the service to Entra's token endpoint with Azure Workload Identity instead of a client secret. The federated token at `AZURE_FEDERATED_TOKEN_FILE` is sent as an RFC 7523 `client_assertion`, read on every token request so rotation is picked up. Startup fails if the client ID, tenant ID or token file is missing, or if `ENTRA_CLIENT_SECRET` is also set. The default, `client_secret`, is unchanged; it logs a warning when a federated token file is present without a client secret.
+
 ## [2.2.0] - 2026-11-22 — Org directory in the Python SDK, AuthZ sign-ins in Activity
 
 ### Added

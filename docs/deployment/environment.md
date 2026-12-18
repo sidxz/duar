@@ -89,6 +89,21 @@ Configure at least one provider to enable user login. Leave variables empty to d
 | `ENTRA_CLIENT_ID` | `""` | No |
 | `ENTRA_CLIENT_SECRET` | `""` | No |
 | `ENTRA_TENANT_ID` | `""` | No |
+| `ENTRA_CLIENT_AUTH_METHOD` | `client_secret` | No |
+| `AZURE_FEDERATED_TOKEN_FILE` | `""` | With `workload_identity` |
+
+`ENTRA_CLIENT_AUTH_METHOD` selects how the service authenticates to Entra's token
+endpoint. `client_secret` sends `ENTRA_CLIENT_SECRET`. `workload_identity` uses
+[Azure Workload Identity](https://azure.github.io/azure-workload-identity/) instead of
+a secret: the federated token at `AZURE_FEDERATED_TOKEN_FILE` (injected by the workload
+identity webhook when the pod has the `azure.workload.identity/use: "true"` label and
+its service account is annotated with the app registration's client ID) is sent as an
+RFC 7523 `client_assertion` on every token request, so token rotation is picked up.
+The app registration needs a federated identity credential for that service account.
+With `workload_identity`, startup fails if `ENTRA_CLIENT_ID`, `ENTRA_TENANT_ID` or the
+token file is missing, or if `ENTRA_CLIENT_SECRET` is also set. With `client_secret`, a
+startup warning (`app.config.entra_auth`) reports a federated token file without a client
+secret, the usual sign of a workload identity deployment that did not select it.
 
 `ENTRA_TENANT_ID` pins the accepted issuer to a single tenant — Duar does not
 accept multi-tenant (`organizations` / `common`) issuers. `ENTRA_CLIENT_ID` is the
