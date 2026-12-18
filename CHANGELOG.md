@@ -12,12 +12,17 @@ For versions prior to `0.11.0`, see the git tag history (`git log --oneline -- s
 
 <!-- Add next-version entries here -->
 
+## [2.3.0] - 2026-12-17 — Entra workload identity, admin panel on Kubernetes
+
 ### Added
 - Entra ID: `ENTRA_CLIENT_AUTH_METHOD=workload_identity` authenticates the service to Entra's token endpoint with Azure Workload Identity instead of a client secret. The federated token at `AZURE_FEDERATED_TOKEN_FILE` is sent as an RFC 7523 `client_assertion`, read on every token request so rotation is picked up. The public listener (`TIER=public` or `all`) refuses to start if the client ID, tenant ID or token file is missing, or if `ENTRA_CLIENT_SECRET` is also set; the internal listener starts without the token. The default, `client_secret`, is unchanged; it logs a warning when a federated token file is present without a client secret.
 - Admin image: `NGINX_RESOLVER` sets the DNS server the panel's nginx uses for `DUAR_BACKEND`.
 
 ### Fixed
 - Admin image: the `/api/` proxy works in Kubernetes. nginx resolves `DUAR_BACKEND` through the first `nameserver` in the container's `/etc/resolv.conf` (Docker's embedded DNS under Docker Compose, the cluster DNS in a pod), falling back to `127.0.0.11`. In Kubernetes, `DUAR_BACKEND` must be a fully qualified service name, because nginx does not apply resolv.conf search domains.
+
+### Changed
+- Dependencies: the service picks up minor and patch updates, including Authlib 1.9.11, FastAPI 0.166.0 and redis-py 8.2.0. `@duar-auth/js` and `@duar-auth/nextjs` require `jose` ^6.3.1. The admin image is rebuilt with updated frontend dependencies. The Python SDK and `@duar-auth/react` have no other changes and are republished for version alignment.
 
 ## [2.2.0] - 2026-11-22 — Org directory in the Python SDK, AuthZ sign-ins in Activity
 
