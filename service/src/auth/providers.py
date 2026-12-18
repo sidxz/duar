@@ -54,9 +54,10 @@ def entra_token_endpoint_auth():
     """Return the Entra token-endpoint auth method selected by
     ENTRA_CLIENT_AUTH_METHOD (None = authlib's default client-secret auth).
 
-    Raises RuntimeError at startup for an incomplete or ambiguous workload identity
-    configuration. "client_secret" keeps the existing behaviour, including an empty
-    secret for deployments that only validate Entra ID tokens."""
+    Called at startup by the listener that serves sign-in: raises RuntimeError for an
+    incomplete or ambiguous workload identity configuration. "client_secret" keeps
+    the existing behaviour, including an empty secret for deployments that only
+    validate Entra ID tokens."""
     if settings.entra_client_auth_method != "workload_identity":
         if (
             settings.entra_client_id
@@ -94,8 +95,6 @@ def entra_token_endpoint_auth():
     return _entra_workload_identity_auth
 
 
-_entra_auth = entra_token_endpoint_auth()
-
 # Google (OAuth2 + OpenID Connect)
 if settings.google_client_id:
     oauth.register(
@@ -132,7 +131,13 @@ if settings.entra_client_id and settings.entra_tenant_id:
         ),
         client_kwargs={
             "scope": "openid email profile",
-            **({"token_endpoint_auth_method": _entra_auth} if _entra_auth else {}),
+            # Selected here without checks, so every listener can import this module;
+            # the listener that serves sign-in validates it at startup (main.lifespan).
+            **(
+                {"token_endpoint_auth_method": _entra_workload_identity_auth}
+                if settings.entra_client_auth_method == "workload_identity"
+                else {}
+            ),
         },
         code_challenge_method="S256",
     )

@@ -120,7 +120,8 @@ class Settings(BaseSettings):
     @field_validator("entra_client_auth_method")
     @classmethod
     def _validate_entra_client_auth_method(cls, v: str) -> str:
-        method = v.strip().lower()
+        # Blank counts as unset, as a manifest renders a variable it passes through.
+        method = v.strip().lower() or "client_secret"
         if method not in ("client_secret", "workload_identity"):
             raise ValueError(
                 "ENTRA_CLIENT_AUTH_METHOD must be 'client_secret' or 'workload_identity'"

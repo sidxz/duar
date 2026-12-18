@@ -106,6 +106,7 @@ what makes the stream learnable by an anomaly-detection pipeline.
 | `app.startup` | app | — | `port` |
 | `app.shutdown` | app | — | — |
 | `app.config.insecure` | app | failure | `reason` |
+| `app.config.entra_auth` | app | — | `reason` (`workload_identity_token_present_but_not_selected`) |
 | `app.error.unhandled` | app | error | `error.type`, `error` (+ stack trace) |
 | `client.*` | security / app | — | Forwarded admin-SPA events (prefixed `client.`) |
 

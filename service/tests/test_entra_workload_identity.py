@@ -7,20 +7,28 @@ convention.
 """
 
 import importlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock
 from urllib.parse import parse_qs
 
 import pytest
 from authlib.integrations.httpx_client import AsyncOAuth2Client
 from authlib.integrations.starlette_client import OAuth
+from fastapi import FastAPI
 from pydantic import ValidationError
 from structlog.testing import capture_logs
 
+from src import main
 from src.auth.providers import (
     _CLIENT_ASSERTION_TYPE,
     _entra_workload_identity_auth,
     entra_token_endpoint_auth,
 )
 from src.config import Settings, settings
+from src.services import token_service
 
 TOKEN_URL = "https://login.microsoftonline.com/tenant-id/oauth2/v2.0/token"
 
@@ -62,6 +70,15 @@ def test_method_is_normalised_and_validated():
     )
     with pytest.raises(ValidationError, match="ENTRA_CLIENT_AUTH_METHOD"):
         Settings(entra_client_auth_method="managed_identity")
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_blank_method_is_the_default(blank):
+    # A manifest that passes the variable through unset renders it as an empty string.
+    assert (
+        Settings(entra_client_auth_method=blank).entra_client_auth_method
+        == "client_secret"
+    )
 
 
 def test_client_secret_mode_keeps_authlib_default(monkeypatch, token_file):
@@ -176,3 +193,76 @@ def test_unreadable_or_empty_token_fails_without_leaking(workload_identity, cont
         )
     assert "federated-jwt" not in str(exc.value)
     assert exc.value.__cause__ is None
+
+
+def _import_app(then="", **env):
+    """Import the app in a fresh interpreter: providers are registered at import."""
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "-c", f"import src.main\n{then}"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={
+            **os.environ,
+            "ENTRA_CLIENT_ID": "entra-client-id",
+            "ENTRA_TENANT_ID": "tenant-id",
+            "ENTRA_CLIENT_SECRET": "",
+            **env,
+        },
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_import_selects_workload_identity_without_the_federated_token():
+    # A split deployment shares its settings between listeners, but only the one
+    # that serves sign-in is given the token.
+    result = _import_app(
+        "from src.auth.providers import _entra_workload_identity_auth, oauth\n"
+        "kwargs = oauth.create_client('entra_id').client_kwargs\n"
+        "assert kwargs['token_endpoint_auth_method'] is _entra_workload_identity_auth",
+        TIER="internal",
+        ENTRA_CLIENT_AUTH_METHOD="workload_identity",
+        AZURE_FEDERATED_TOKEN_FILE="",
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_import_logs_nothing_before_logging_is_configured(token_file):
+    result = _import_app(
+        ENTRA_CLIENT_AUTH_METHOD="client_secret",
+        AZURE_FEDERATED_TOKEN_FILE=str(token_file),
+    )
+    assert result.returncode == 0, result.stderr
+    assert "app.config.entra_auth" not in result.stdout + result.stderr
+
+
+@pytest.mark.asyncio
+async def test_sign_in_listener_refuses_incomplete_workload_identity(
+    workload_identity, monkeypatch
+):
+    monkeypatch.setattr(settings, "azure_federated_token_file", "")
+    monkeypatch.setattr(main, "configure_logging", lambda: None)  # process-wide
+    # Refused before anything else: a misconfigured release must not migrate first.
+    monkeypatch.setattr(
+        main,
+        "_run_migrations",
+        AsyncMock(side_effect=AssertionError("startup reached the migrations")),
+    )
+    app = FastAPI()
+    app.state.tier = "public"
+    with pytest.raises(RuntimeError, match="AZURE_FEDERATED_TOKEN_FILE is not set"):
+        async with main.lifespan(app):
+            pass
+
+
+@pytest.mark.asyncio
+async def test_internal_listener_starts_without_the_federated_token(
+    workload_identity, monkeypatch
+):
+    monkeypatch.setattr(settings, "azure_federated_token_file", "")
+    monkeypatch.setattr(settings, "debug", True)  # production checks are not at issue
+    monkeypatch.setattr(main, "configure_logging", lambda: None)  # process-wide
+    monkeypatch.setattr(token_service, "get_redis", AsyncMock())
+    app = FastAPI()
+    app.state.tier = "internal"  # serves no sign-in, so it never presents the token
+    async with main.lifespan(app):
+        pass
